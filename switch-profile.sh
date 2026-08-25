@@ -17,17 +17,17 @@ PROFILE="${1:-status}"
 case "$PROFILE" in
     krisp)
         echo "==> Switching default microphone to Krisp AI..."
-        wpctl set-default $(wpctl status | grep "effect_output.krisp" | head -n 1 | awk '{print $1}' | tr -d '.*│') 2>/dev/null || pactl set-default-source effect_output.krisp
+        pactl set-default-source effect_output.krisp 2>/dev/null || true
         echo "✓ Active Default Source is now: Krisp AI Warm Studio Mic (effect_output.krisp)"
         ;;
     gtcrn)
         echo "==> Switching default microphone to GTCRN..."
-        wpctl set-default $(wpctl status | grep "effect_output.gtcrn" | head -n 1 | awk '{print $1}' | tr -d '.*│') 2>/dev/null || pactl set-default-source effect_output.gtcrn
+        pactl set-default-source effect_output.gtcrn 2>/dev/null || true
         echo "✓ Active Default Source is now: Warm Broadcast Mic (effect_output.gtcrn)"
         ;;
     aec)
         echo "==> Switching default microphone to AEC Cleaned Mic..."
-        wpctl set-default $(wpctl status | grep "echo_cancel_source" | head -n 1 | awk '{print $1}' | tr -d '.*│') 2>/dev/null || pactl set-default-source echo_cancel_source
+        pactl set-default-source echo_cancel_source 2>/dev/null || true
         echo "✓ Active Default Source is now: AEC Cleaned Mic (echo_cancel_source)"
         ;;
     status)
@@ -35,10 +35,10 @@ case "$PROFILE" in
         echo "   PipeWire Virtual Mic - Status"
         echo "=========================================="
         echo "Default Source:"
-        pactl get-default-source 2>/dev/null || wpctl inspect @DEFAULT_AUDIO_SOURCE@ | grep "node.name" || echo "Unknown"
+        pactl get-default-source 2>/dev/null || echo "Unknown"
         echo ""
         echo "Systemd Service Status:"
-        systemctl --user is-active pipewire-virtual-mic.service 2>/dev/null || systemctl --user is-active pipewire-gtcrn.service 2>/dev/null || echo "Not running"
+        systemctl --user is-active pipewire-virtual-mic.service 2>/dev/null || echo "Not running"
         echo ""
         echo "Available Filtered Sources:"
         wpctl status | grep -E "effect_output|echo_cancel_source" || pactl list sources short | grep -E "effect_output|echo_cancel"
