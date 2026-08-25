@@ -8,10 +8,26 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo "")"
 LADSPA_TARGET_DIR="$HOME/.ladspa"
 PW_CONFIG_DIR="$HOME/.config/pipewire/filter-chain.conf.d"
 SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
+BIN_DIR="$HOME/.local/bin"
+
+# Handle standalone execution (e.g. curl -fsSL ... | bash)
+if [ -z "$REPO_DIR" ] || [ ! -d "$REPO_DIR/configs" ]; then
+    echo -e "${YELLOW}==> Standalone execution detected. Setting up repository in ~/.local/share/pipewire-virtual-mic...${NC}"
+    TARGET_REPO="$HOME/.local/share/pipewire-virtual-mic"
+    mkdir -p "$(dirname "$TARGET_REPO")"
+    if [ -d "$TARGET_REPO/.git" ]; then
+        echo "Updating existing local repository..."
+        git -C "$TARGET_REPO" pull --quiet || true
+    else
+        rm -rf "$TARGET_REPO"
+        git clone --quiet https://github.com/ThanabordeeN/pipewire-virtual-mic.git "$TARGET_REPO"
+    fi
+    exec bash "$TARGET_REPO/install.sh" "$@"
+fi
 
 echo -e "${BLUE}======================================================${NC}"
 echo -e "${BLUE}   PipeWire AI Virtual Microphone Installer            ${NC}"
@@ -50,7 +66,7 @@ fi
 echo -e "${YELLOW}==> [2/5] Setting up LADSPA plugins directory in $LADSPA_TARGET_DIR...${NC}"
 mkdir -p "$LADSPA_TARGET_DIR"
 
-# Copy from existing ~/.ladspa if we are not overwriting or if repo has plugins
+# Copy from existing local repo plugins/ if present
 if [ -d "$REPO_DIR/plugins" ]; then
     cp -rn "$REPO_DIR/plugins"/* "$LADSPA_TARGET_DIR/" 2>/dev/null || true
 fi
@@ -113,6 +129,10 @@ systemctl --user daemon-reload
 systemctl --user enable pipewire-virtual-mic.service
 systemctl --user restart pipewire-virtual-mic.service
 
+# Setup CLI helper in ~/.local/bin
+mkdir -p "$BIN_DIR"
+ln -sf "$REPO_DIR/switch-profile.sh" "$BIN_DIR/switch-virtual-mic"
+
 sleep 2
 
 # Check status
@@ -131,8 +151,8 @@ echo -e "${GREEN}======================================================${NC}"
 echo -e "${GREEN}   Installation Completed Successfully!               ${NC}"
 echo -e "${GREEN}======================================================${NC}"
 echo "To switch microphone profiles:"
-echo "  $REPO_DIR/switch-profile.sh krisp    # Krisp AI Warm Studio Mic"
-echo "  $REPO_DIR/switch-profile.sh gtcrn    # Warm Broadcast Mic (GTCRN)"
-echo "  $REPO_DIR/switch-profile.sh aec      # AEC Cleaned Mic"
-echo "  $REPO_DIR/switch-profile.sh status   # Check Current Status"
+echo "  switch-virtual-mic krisp    # Krisp AI Warm Studio Mic"
+echo "  switch-virtual-mic gtcrn    # Warm Broadcast Mic (GTCRN)"
+echo "  switch-virtual-mic aec      # AEC Cleaned Mic"
+echo "  switch-virtual-mic status   # Check Current Status"
 echo ""
