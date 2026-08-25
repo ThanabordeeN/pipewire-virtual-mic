@@ -23,7 +23,7 @@
 ### วิธีที่ 1: Clone และรัน Script ติดตั้ง
 
 ```bash
-git clone https://github.com/<username>/pipewire-virtual-mic.git
+git clone https://github.com/ThanabordeeN/pipewire-virtual-mic.git
 cd pipewire-virtual-mic
 chmod +x install.sh switch-profile.sh uninstall.sh
 ./install.sh
@@ -32,7 +32,7 @@ chmod +x install.sh switch-profile.sh uninstall.sh
 ### วิธีที่ 2: รัน One-line Installer (กรณีมี GitHub Repo)
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/<username>/pipewire-virtual-mic/main/install.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ThanabordeeN/pipewire-virtual-mic/main/install.sh)"
 ```
 
 ---
