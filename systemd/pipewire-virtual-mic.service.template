@@ -1,0 +1,15 @@
+[Unit]
+Description=PipeWire AI Virtual Microphone (AEC + DeepFilterNet / GTCRN DSP Chain)
+After=pipewire.service
+BindsTo=pipewire.service
+
+[Service]
+Type=simple
+Environment="ORT_DYLIB_PATH=@ORT_DYLIB_PATH@"
+Environment="LD_LIBRARY_PATH=@HOME@/.local/lib:@LADSPA_DIR@:/usr/lib64:/usr/lib:/usr/local/lib"
+ExecStart=/usr/bin/pipewire -c filter-chain.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=pipewire.service

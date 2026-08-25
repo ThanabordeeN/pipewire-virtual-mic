@@ -1,0 +1,34 @@
+# PipeWire Acoustic Echo Cancellation Configuration (WebRTC AEC)
+# Location: ~/.config/pipewire/filter-chain.conf.d/40-echo-cancel.conf
+
+context.modules = [
+    { name = libpipewire-module-echo-cancel
+        flags = [ nofail ]
+        args = {
+            library.name = "aec/libspa-aec-webrtc"
+            aec.args = {
+                webrtc.extended_filter = true
+                webrtc.delay_agnostic = true
+                webrtc.high_pass_filter = true
+                webrtc.noise_suppression = false
+                webrtc.gain_control = false
+            }
+            audio.rate = 48000
+            audio.channels = 1
+            audio.position = [ MONO ]
+
+            source.props = {
+                node.name        = "echo_cancel_source"
+                node.description = "AEC Cleaned Microphone (Echo-Free)"
+                node.nick        = "AEC Mic"
+                node.passive     = true
+            }
+            sink.props = {
+                node.name        = "echo_cancel_sink"
+                node.description = "AEC Virtual Speaker (Echo Reference)"
+                node.nick        = "AEC Speaker"
+                node.passive     = true
+            }
+        }
+    }
+]

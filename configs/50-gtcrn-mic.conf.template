@@ -1,0 +1,139 @@
+# PipeWire Filter-Chain Configuration for Warm Broadcast Microphone (Deep & Velvet Voice)
+# Location: ~/.config/pipewire/filter-chain.conf.d/50-gtcrn-mic.conf
+
+context.modules = [
+    { name = libpipewire-module-filter-chain
+        flags = [ nofail ]
+        args = {
+            node.description = "Warm Broadcast Mic (Deep & Velvet Podcast)"
+            media.name       = "Warm Broadcast Mic (Deep & Velvet Podcast)"
+            filter.graph = {
+                nodes = [
+                    # 1. AI Noise Suppression Stage
+                    {
+                        type   = ladspa
+                        name   = "gtcrn"
+                        plugin = "@LADSPA_DIR@/libgtcrn_ladspa.so"
+                        label  = "gtcrn_mono"
+                        control = {
+                            "Enable"                 = 1.0
+                            "Strength"               = 0.90
+                            "Model"                  = 0
+                            "SpeechStrength"         = 1.0
+                            "LookaheadMs"            = 20.0
+                            "ModelBlend"             = 0.0
+                            "VoiceRecovery"          = 0.70
+                            "Threshold (dB)"         = -65.0
+                            "Attack (ms)"            = 5.0
+                            "Hold (ms)"              = 800.0
+                            "Release (ms)"           = 150.0
+                            "Range (dB)"             = -40.0
+                            "LF Key Filter (Hz)"     = 150.0
+                            "HF Key Filter (Hz)"     = 5000.0
+                        }
+                    }
+                    # 2. Studio EQ Stage 1: Highpass (50Hz)
+                    {
+                        type  = builtin
+                        name  = "eq_hp"
+                        label = bq_highpass
+                        control = { "Freq" = 50.0 "Q" = 0.707 }
+                    }
+                    # 3. Studio EQ Stage 2: Deep Bass Shelf (120Hz +3.5dB)
+                    {
+                        type  = builtin
+                        name  = "eq_deep_bass"
+                        label = bq_lowshelf
+                        control = { "Freq" = 120.0 "Q" = 0.707 "Gain" = 3.5 }
+                    }
+                    # 4. Studio EQ Stage 3: Warm Body (200Hz +3.0dB)
+                    {
+                        type  = builtin
+                        name  = "eq_velvet_body"
+                        label = bq_peaking
+                        control = { "Freq" = 200.0 "Q" = 0.8 "Gain" = 3.0 }
+                    }
+                    # 5. Studio EQ Stage 4: Mud Cut (600Hz -4.5dB)
+                    {
+                        type  = builtin
+                        name  = "eq_mud_cut"
+                        label = bq_peaking
+                        control = { "Freq" = 600.0 "Q" = 1.2 "Gain" = -4.5 }
+                    }
+                    # 6. Studio EQ Stage 5: Mid Softener (1.8kHz -5.5dB)
+                    {
+                        type  = builtin
+                        name  = "eq_mid_cut"
+                        label = bq_peaking
+                        control = { "Freq" = 1800.0 "Q" = 1.0 "Gain" = -5.5 }
+                    }
+                    # 7. Studio EQ Stage 6: High Roll-off (7.0kHz -6.0dB)
+                    {
+                        type  = builtin
+                        name  = "eq_high_shelf"
+                        label = bq_highshelf
+                        control = { "Freq" = 7000.0 "Q" = 0.707 "Gain" = -6.0 }
+                    }
+                    # 8. Vocal Auto-Leveler / Compressor (SC4 Mono)
+                    {
+                        type   = ladspa
+                        name   = "vocal_leveler"
+                        plugin = "@LADSPA_DIR@/sc4m_1916.so"
+                        label  = "sc4m"
+                        control = {
+                            "RMS/peak"             = 0.0
+                            "Attack time (ms)"     = 15.0
+                            "Release time (ms)"    = 120.0
+                            "Threshold level (dB)" = -18.0
+                            "Ratio (1:n)"          = 3.0
+                            "Knee radius (dB)"     = 4.0
+                            "Makeup gain (dB)"     = 4.5
+                        }
+                    }
+                    # 9. Brickwall Peak Limiter (TAP Limiter)
+                    {
+                        type   = ladspa
+                        name   = "peak_limiter"
+                        plugin = "@LADSPA_DIR@/tap_limiter.so"
+                        label  = "tap_limiter"
+                        control = {
+                            "Limit Level [dB]"   = -1.5
+                            "Output Volume [dB]" = 0.0
+                        }
+                    }
+                ]
+                links = [
+                    { output = "gtcrn:Output"            input = "eq_hp:In" }
+                    { output = "eq_hp:Out"               input = "eq_deep_bass:In" }
+                    { output = "eq_deep_bass:Out"       input = "eq_velvet_body:In" }
+                    { output = "eq_velvet_body:Out"     input = "eq_mud_cut:In" }
+                    { output = "eq_mud_cut:Out"         input = "eq_mid_cut:In" }
+                    { output = "eq_mid_cut:Out"         input = "eq_high_shelf:In" }
+                    { output = "eq_high_shelf:Out"      input = "vocal_leveler:Input" }
+                    { output = "vocal_leveler:Output"   input = "peak_limiter:Input" }
+                ]
+                inputs  = [ "gtcrn:Input" ]
+                outputs = [ "peak_limiter:Output" ]
+            }
+            audio.channels = 1
+            audio.position = [ MONO ]
+            capture.props = {
+                node.name        = "effect_input.gtcrn"
+                node.description = "Warm Broadcast Capture"
+                node.passive     = true
+                target.object    = "echo_cancel_source"
+            }
+            playback.props = {
+                node.name        = "effect_output.gtcrn"
+                node.description = "Warm Broadcast Mic (Deep & Velvet Podcast)"
+                node.nick        = "Warm Broadcast Mic"
+                node.passive     = true
+                device.description = "Warm Broadcast Microphone"
+                device.class     = "sound"
+                device.icon_name = "audio-input-microphone"
+                media.class      = "Audio/Source"
+                priority.session = 2000
+            }
+        }
+    }
+]

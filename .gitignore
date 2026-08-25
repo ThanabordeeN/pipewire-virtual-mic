@@ -1,0 +1,10 @@
+# Logs & runtime
+*.log
+*.tmp
+
+# Temporary files
+/tmp/
+.DS_Store
+
+# Git LFS or binaries if downloading via script
+# plugins/*.so

@@ -1,0 +1,123 @@
+# PipeWire Filter-Chain Configuration for Krisp AI Microphone + Warm Bass & Velvet EQ + Limiter
+# Location: ~/.config/pipewire/filter-chain.conf.d/60-krisp-mic.conf
+
+context.modules = [
+    { name = libpipewire-module-filter-chain
+        flags = [ nofail ]
+        args = {
+            node.description = "Krisp AI Warm Studio Microphone (DeepFilterNet + Bass Boost)"
+            media.name       = "Krisp AI Warm Studio Microphone (DeepFilterNet + Bass Boost)"
+            filter.graph = {
+                nodes = [
+                    # 1. DeepFilterNet 48kHz AI Noise Suppression Stage
+                    {
+                        type   = ladspa
+                        name   = "krisp_ai"
+                        plugin = "@LADSPA_DIR@/libdeep_filter_ladspa.so"
+                        label  = "deep_filter_mono"
+                        control = {
+                            "Attenuation Limit (dB)"             = 100.0
+                            "Min processing threshold (dB)"       = -15.0
+                            "Max ERB processing threshold (dB)"   = 35.0
+                            "Max DF processing threshold (dB)"    = 35.0
+                            "Min Processing Buffer (frames)"      = 0
+                            "Post Filter Beta"                    = 0.02
+                        }
+                    }
+                    # 2. Studio EQ Stage 1: Clean Highpass (55Hz)
+                    {
+                        type  = builtin
+                        name  = "eq_hp"
+                        label = bq_highpass
+                        control = { "Freq" = 55.0 "Q" = 0.707 }
+                    }
+                    # 3. Studio EQ Stage 2: Warm Deep Bass Shelf (130Hz +3.8dB)
+                    {
+                        type  = builtin
+                        name  = "eq_bass"
+                        label = bq_lowshelf
+                        control = { "Freq" = 130.0 "Q" = 0.707 "Gain" = 3.8 }
+                    }
+                    # 4. Studio EQ Stage 3: Velvet Vocal Body (220Hz +3.2dB)
+                    {
+                        type  = builtin
+                        name  = "eq_body"
+                        label = bq_peaking
+                        control = { "Freq" = 220.0 "Q" = 0.85 "Gain" = 3.2 }
+                    }
+                    # 5. Studio EQ Stage 4: Anti-Mud Cut (500Hz -2.0dB)
+                    {
+                        type  = builtin
+                        name  = "eq_mud"
+                        label = bq_peaking
+                        control = { "Freq" = 500.0 "Q" = 1.4 "Gain" = -2.0 }
+                    }
+                    # 6. Studio EQ Stage 5: Dry Edge Softener (4.5kHz -1.8dB)
+                    {
+                        type  = builtin
+                        name  = "eq_soften"
+                        label = bq_peaking
+                        control = { "Freq" = 4500.0 "Q" = 1.2 "Gain" = -1.8 }
+                    }
+                    # 7. Vocal Leveler / Gain Booster (+4.0 dB Makeup Gain)
+                    {
+                        type   = ladspa
+                        name   = "krisp_boost"
+                        plugin = "@LADSPA_DIR@/sc4m_1916.so"
+                        label  = "sc4m"
+                        control = {
+                            "RMS/peak"             = 0.0
+                            "Attack time (ms)"     = 15.0
+                            "Release time (ms)"    = 100.0
+                            "Threshold level (dB)" = -16.0
+                            "Ratio (1:n)"          = 2.5
+                            "Knee radius (dB)"     = 3.5
+                            "Makeup gain (dB)"     = 4.0
+                        }
+                    }
+                    # 8. Brickwall Peak Limiter (-1.5dB Ceiling)
+                    {
+                        type   = ladspa
+                        name   = "krisp_limiter"
+                        plugin = "@LADSPA_DIR@/tap_limiter.so"
+                        label  = "tap_limiter"
+                        control = {
+                            "Limit Level [dB]"   = -1.5
+                            "Output Volume [dB]" = 0.0
+                        }
+                    }
+                ]
+                links = [
+                    { output = "krisp_ai:Audio Out"    input = "eq_hp:In" }
+                    { output = "eq_hp:Out"             input = "eq_bass:In" }
+                    { output = "eq_bass:Out"           input = "eq_body:In" }
+                    { output = "eq_body:Out"           input = "eq_mud:In" }
+                    { output = "eq_mud:Out"            input = "eq_soften:In" }
+                    { output = "eq_soften:Out"         input = "krisp_boost:Input" }
+                    { output = "krisp_boost:Output"    input = "krisp_limiter:Input" }
+                ]
+                inputs  = [ "krisp_ai:Audio In" ]
+                outputs = [ "krisp_limiter:Output" ]
+            }
+            audio.channels = 1
+            audio.position = [ MONO ]
+            capture.props = {
+                node.name        = "effect_input.krisp"
+                node.description = "Krisp AI Capture"
+                node.passive     = true
+                target.object    = "echo_cancel_source"
+            }
+            playback.props = {
+                node.name        = "effect_output.krisp"
+                node.description = "Krisp AI Warm Studio Microphone (DeepFilterNet + Bass Boost)"
+                node.nick        = "Krisp AI Mic"
+                node.passive     = true
+                device.description = "Krisp AI Warm Studio Microphone"
+                device.class     = "sound"
+                device.icon_name = "audio-input-microphone"
+                media.class      = "Audio/Source"
+                priority.session = 2500
+            }
+        }
+    }
+]
