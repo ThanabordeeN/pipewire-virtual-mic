@@ -72,11 +72,41 @@ case "$PROFILE" in
     set-mic)
         TARGET="$2"
         if [ -z "$TARGET" ]; then
-            echo "Error: Please specify the hardware microphone node name."
-            echo "Usage: $0 set-mic <node-name>"
+            echo "Error: Please specify the hardware microphone node name or keyword (e.g. webcam, fantech)."
+            echo "Usage: $0 set-mic <node-name|keyword>"
             echo "Run '$0 list-mics' to see available microphones."
             exit 1
         fi
+
+        # Match keyword or node name to actual physical microphone
+        MATCHED_NODE=$(pactl list sources 2>/dev/null | awk -v kw="$TARGET" '
+            BEGIN {
+                kw_clean = tolower(kw)
+                gsub(/[-_ ]/, "", kw_clean)
+            }
+            /^[ \t]*Name: / { name = $2 }
+            /^[ \t]*Description: / {
+                sub(/^[ \t]*Description: /, "")
+                desc = $0
+                if (name !~ /\.monitor$/ && name !~ /^(effect_output|echo_cancel)/) {
+                    if (name == kw) {
+                        print name
+                        exit
+                    }
+                    full_clean = tolower(name " " desc)
+                    gsub(/[-_ ]/, "", full_clean)
+                    if (index(full_clean, kw_clean) > 0) {
+                        print name
+                        exit
+                    }
+                }
+            }
+        ')
+
+        if [ -n "$MATCHED_NODE" ]; then
+            TARGET="$MATCHED_NODE"
+        fi
+
         CONF="$HOME/.config/pipewire/filter-chain.conf.d/40-echo-cancel.conf"
         if [ -f "$CONF" ]; then
             sed -i -E "s|(target\.object\s*=\s*\")[^\"]*(\")|\1$TARGET\2|" "$CONF"
