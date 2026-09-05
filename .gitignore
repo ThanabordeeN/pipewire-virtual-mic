@@ -6,5 +6,10 @@
 /tmp/
 .DS_Store
 
+# Test recordings
+samples/*.wav
+samples/*.mp3
+samples/*.flac
+
 # Git LFS or binaries if downloading via script
 # plugins/*.so
