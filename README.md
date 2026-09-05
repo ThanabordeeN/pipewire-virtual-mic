@@ -1,27 +1,27 @@
-# 🎙️ PipeWire AI Virtual Microphone
+# PipeWire AI Virtual Microphone
 
-ชุดติดตั้ง Virtual Microphone คุณภาพระดับสตูดิโอบน Linux (PipeWire) ที่ผสานระบบ **Acoustic Echo Cancellation (WebRTC AEC)**, **AI Noise Suppression (DeepFilterNet / GTCRN)** และ **Studio DSP Chain (Warm & Velvet EQ + Compressor + Limiter)** เพื่อให้ได้เสียงพูดที่คมชัด อบอุ่น และไม่มีเสียงรบกวนหรือเสียงสะท้อน
+A studio-grade virtual microphone setup for Linux (PipeWire) combining **Acoustic Echo Cancellation (WebRTC AEC)**, **AI Noise Suppression (DeepFilterNet / GTCRN)**, and a **Studio DSP Chain (Warm & Velvet EQ + SC4 Compressor + TAP Limiter)** to deliver crystal-clear, warm, professional voice audio without background noise or room echo.
 
 ---
 
-## ✨ จุดเด่น (Features)
+## Features
 
-* **ตัดเสียงสะท้อนจากลำโพง (WebRTC AEC):** ป้องกันไม่ให้เสียงลำโพงวนกลับเข้าไมค์เวลาคุยสายหรือประชุม โดยใช้ `monitor.mode` จับ Reference จากเสียงลำโพงที่เปิดอยู่จริง ไม่สร้าง Virtual Speaker มารกรายการ Playback Devices
-* **ปักหมุดฮาร์ดแวร์ไมโครโฟนอัตโนมัติ (Hardware Mic Pinning):** ระบบจะตรวจจับและปักหมุดไมค์ตัวจริงเข้าสู่ AEC โดยตรง ป้องกันปัญหาการจับ Default Source วนกลับจนเกิด Audio Loop ซ้อนกันหลายชั้น
-* **AI Noise Suppression:** เลือกใช้โมเดล DeepFilterNet (48kHz) หรือ GTCRN ONNX
+* **Speaker Echo Cancellation (WebRTC AEC):** Prevents speaker output from leaking back into the microphone during calls or meetings. Uses `monitor.mode` to reference active speaker playback directly without creating an unnecessary virtual speaker device in playback settings.
+* **Automatic Hardware Microphone Pinning:** Automatically detects and binds your physical microphone to the AEC capture input, preventing circular audio routing or cascading noise suppression loops.
+* **AI Noise Suppression:** Choose between DeepFilterNet (48kHz full-band) or GTCRN ONNX neural models.
 * **Warm & Velvet DSP Chain:**
-  * Highpass Filter ตัดเสียงลมและความถี่ต่ำที่ไม่จำเป็น
-  * Low Shelf + Velvet Body Peaking Boost เพิ่มความทุ้มและเนื้อเสียงให้อบอุ่นนุ่มนวล
-  * Anti-Mud Cut ลดความอู้อี้ที่ย่านกลาง
-  * SC4 Compressor / Auto-Leveler ปรับระดับความดังของเสียงพูดให้สม่ำเสมอ
-  * TAP Peak Limiter (-1.5 dB) ป้องกันเสียงแตก (clipping)
-* **ติดตั้งและจัดการง่ายผ่าน Scripts:** ติดตั้งเสร็จพร้อมตั้งค่า Systemd User Service ให้รันอัตโนมัติเมื่อเปิดเครื่อง
+  * Highpass Filter to cut sub-bass rumble and wind noise
+  * Low Shelf + Velvet Body Peaking Boost for a deep, warm podcast vocal tone
+  * Anti-Mud Peaking Cut to reduce boxy midrange frequencies
+  * SC4 Vocal Compressor / Auto-Leveler for consistent speaking volume
+  * TAP Peak Limiter (-1.5 dB) to prevent clipping and digital distortion
+* **Automated Setup:** Easily installed and managed with user-level Systemd services that automatically start on boot.
 
 ---
 
-## 🚀 การติดตั้งอย่างรวดเร็ว (Quick Installation)
+## Quick Installation
 
-### วิธีที่ 1: Clone และรัน Script ติดตั้ง
+### Method 1: Clone and Run the Installer
 
 ```bash
 git clone https://github.com/ThanabordeeN/pipewire-virtual-mic.git
@@ -30,11 +30,11 @@ chmod +x install.sh switch-profile.sh uninstall.sh
 ./install.sh
 ```
 
-> **ตัวเลือกเสริม (Installation Options):**
-> * `./install.sh --mic <node_name>` : ระบุไมโครโฟนฮาร์ดแวร์ที่ต้องการให้ AEC ดักจับโดยตรง
-> * `./install.sh --no-deps` : ข้ามขั้นตอนติดตั้งแพ็กเกจของระบบ
+> **Installation Options:**
+> * `./install.sh --mic <node_name>` : Explicitly specify the hardware microphone node to capture
+> * `./install.sh --no-deps` : Skip package manager dependency installation
 
-### วิธีที่ 2: รัน One-line Installer (กรณีมี GitHub Repo)
+### Method 2: One-line Installation
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/ThanabordeeN/pipewire-virtual-mic/main/install.sh)"
@@ -42,55 +42,55 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/ThanabordeeN/pipewire-vi
 
 ---
 
-## 🎛️ การสลับโปรไฟล์เสียงและจัดการไมค์ (Switch Profiles & Management)
+## Profile Switching and Microphone Management
 
-สามารถใช้ Script `switch-profile.sh` (หรือคำสั่ง `switch-virtual-mic` หลังติดตั้ง) เพื่อสลับไมโครโฟนได้ทันที:
+Use the `switch-profile.sh` script (or the `switch-virtual-mic` command created in `~/.local/bin`) to manage microphones:
 
 ```bash
-# 1. ใช้ Krisp AI Warm Studio Mic (DeepFilterNet - ค่าเริ่มต้น)
+# 1. Switch to Krisp AI Warm Studio Mic (DeepFilterNet - Default)
 switch-virtual-mic krisp
 
-# 2. ใช้ Warm Broadcast Mic (GTCRN ONNX)
+# 2. Switch to Warm Broadcast Mic (GTCRN ONNX)
 switch-virtual-mic gtcrn
 
-# 3. ใช้ AEC Cleaned Mic (ตัดเสียงสะท้อนอย่างเดียว ไม่ผ่าน AI Noise Filter)
+# 3. Switch to AEC Cleaned Mic (Echo Cancellation only, no AI noise suppression)
 switch-virtual-mic aec
 
-# 4. ตรวจสอบสถานะและไมโครโฟนที่ใช้งานอยู่
+# 4. Show current default source, AEC hardware mic, and active filter chains
 switch-virtual-mic status
 
-# 5. ดูรายชื่อไมโครโฟนฮาร์ดแวร์ทั้งหมดในเครื่อง
+# 5. List all detected physical microphones on your system
 switch-virtual-mic list-mics
 
-# 6. เปลี่ยนไมโครโฟนฮาร์ดแวร์ต้นทางของ AEC
+# 6. Change the hardware microphone captured by AEC
 switch-virtual-mic set-mic <node_name>
 ```
 
 ---
 
-## 📂 โครงสร้างโปรเจกต์ (Repository Structure)
+## Repository Structure
 
 ```text
 pipewire-virtual-mic/
 ├── assets/
-│   └── audio-pipeline-flow.jpg         # ผังการทำงานระบบเสียง (Doodle Flow)
-├── install.sh                          # Script ติดตั้งอัตโนมัติ (ติดตั้งแพ็กเกจ, LADSPA, Configs, Service)
-├── uninstall.sh                        # Script ถอนการติดตั้ง
-├── switch-profile.sh                   # CLI สลับโหมดไมโครโฟน
+│   └── audio-pipeline-flow.jpg         # Audio processing pipeline diagram
+├── install.sh                          # Automated installation script
+├── uninstall.sh                        # Uninstallation script
+├── switch-profile.sh                   # Profile switcher and mic manager CLI
 ├── configs/
-│   ├── 40-echo-cancel.conf.template    # PipeWire WebRTC AEC Config
-│   ├── 50-gtcrn-mic.conf.template      # GTCRN + Broadcast DSP Config
-│   └── 60-krisp-mic.conf.template      # DeepFilterNet + Warm Studio DSP Config
+│   ├── 40-echo-cancel.conf.template    # PipeWire WebRTC AEC configuration template
+│   ├── 50-gtcrn-mic.conf.template      # GTCRN + Broadcast DSP configuration template
+│   └── 60-krisp-mic.conf.template      # DeepFilterNet + Warm Studio DSP configuration template
 ├── systemd/
-│   └── pipewire-virtual-mic.service.template  # Systemd User Unit File
+│   └── pipewire-virtual-mic.service.template  # Systemd user service unit template
 ├── scripts/
-│   └── download-plugins.sh             # Script ดาวน์โหลด LADSPA Plugins
+│   └── download-plugins.sh             # LADSPA plugin downloader
 └── README.md
 ```
 
 ---
 
-## 📊 ผังการประมวลผลเสียง (Audio Processing Flow)
+## Audio Processing Flow
 
 ![PipeWire Virtual Mic Audio Processing Flow](assets/audio-pipeline-flow.jpg)
 
@@ -103,31 +103,31 @@ pipewire-virtual-mic/
               │
               ├──────────────────────────────────┐
               ▼                                  ▼
-   [ 60-krisp-mic.conf ]              [ 50-gtcrn-mic.conf ]
-   (DeepFilterNet 48kHz)              (GTCRN ONNX Model)
+    [ 60-krisp-mic.conf ]              [ 50-gtcrn-mic.conf ]
+    (DeepFilterNet 48kHz)              (GTCRN ONNX Model)
               │                                  │
       Highpass Filter (55Hz)             Highpass Filter (50Hz)
               │                                  │
-    Warm Bass Boost (130Hz)            Deep Bass Boost (120Hz)
+     Warm Bass Boost (130Hz)            Deep Bass Boost (120Hz)
               │                                  │
-    Velvet Body EQ (220Hz)             Warm Velvet Body (200Hz)
+     Velvet Body EQ (220Hz)             Warm Velvet Body (200Hz)
               │                                  │
-     Anti-Mud Cut (500Hz)               Mud Cut & Mid Softener
+      Anti-Mud Cut (500Hz)               Mud Cut & Mid Softener
               │                                  │
-     SC4 Vocal Compressor               SC4 Vocal Compressor
+      SC4 Vocal Compressor               SC4 Vocal Compressor
               │                                  │
-       TAP Peak Limiter                   TAP Peak Limiter
+        TAP Peak Limiter                   TAP Peak Limiter
               │                                  │
               ▼                                  ▼
-  Virtual Mic: effect_output.krisp    Virtual Mic: effect_output.gtcrn
+   Virtual Mic: effect_output.krisp    Virtual Mic: effect_output.gtcrn
 ```
 
 ---
 
-## 🛠️ ความต้องการของระบบ (Requirements)
+## Requirements
 
 * **OS:** Linux (Fedora, Ubuntu, Debian, Arch Linux, openSUSE)
-* **Audio Server:** PipeWire พร้อม `libpipewire-module-filter-chain` และ `libpipewire-module-echo-cancel`
+* **Audio Server:** PipeWire with `libpipewire-module-filter-chain` and `libpipewire-module-echo-cancel`
 * **Session Manager:** WirePlumber
 * **DSP / AI Libraries:**
   * LADSPA SDK & TAP/SWH Plugins
@@ -136,9 +136,9 @@ pipewire-virtual-mic/
 
 ---
 
-## 🗑️ การถอนการติดตั้ง (Uninstallation)
+## Uninstallation
 
-หากต้องการนำการตั้งค่าทั้งหมดออก:
+To remove all virtual microphone configurations and systemd services:
 
 ```bash
 ./uninstall.sh
@@ -146,6 +146,6 @@ pipewire-virtual-mic/
 
 ---
 
-## 📄 ใบอนุญาต (License)
+## License
 
-โปรเจกต์นี้เผยแพร่ภายใต้ [MIT License](LICENSE)
+This project is licensed under the [MIT License](LICENSE).
