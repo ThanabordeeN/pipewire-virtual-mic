@@ -84,9 +84,34 @@ pipewire-virtual-mic/
 ├── systemd/
 │   └── pipewire-virtual-mic.service.template  # Systemd user service unit template
 ├── scripts/
-│   └── download-plugins.sh             # LADSPA plugin downloader
+│   ├── download-plugins.sh             # LADSPA plugin downloader
+│   └── record-sample.sh                # Multi-track before/after sample recorder
+├── samples/                            # Audio comparison samples
 └── README.md
 ```
+
+---
+
+## Recording Audio Samples for Comparison
+
+You can record a single vocal take and capture all processed tracks concurrently for before/after comparison:
+
+```bash
+# Record for 5 seconds (captures Raw, AEC, Krisp, and GTCRN in parallel)
+./scripts/record-sample.sh 5
+
+# Or run interactively (Press Enter to start, press Enter to stop)
+./scripts/record-sample.sh
+```
+
+The script saves time-aligned tracks to `samples/`:
+* `sample_raw.wav` (.mp3) - Raw hardware microphone (Before)
+* `sample_krisp.wav` (.mp3) - Krisp AI Studio Mic (DeepFilterNet 48kHz + Warm EQ)
+* `sample_gtcrn.wav` (.mp3) - Warm Broadcast Mic (GTCRN ONNX + Velvet Voice EQ)
+* `sample_aec.wav` (.mp3) - WebRTC AEC Cleaned Mic
+* `sample_comparison.wav` (.mp3) - Sequential concatenation (Raw -> Krisp -> GTCRN with chime cues)
+
+After recording, an interactive player allows you to listen to each track immediately.
 
 ---
 
