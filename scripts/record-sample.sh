@@ -14,6 +14,7 @@ OUTPUT_DIR="$SCRIPT_DIR/samples"
 DURATION=""
 INPUT_FILE=""
 GENERATE_MP3=true
+TARGET_SINK=""
 
 show_help() {
     echo "Usage: $0 [options] [duration_in_seconds]"
@@ -29,11 +30,12 @@ show_help() {
     echo "  -d, --duration <sec>   Recording duration in seconds (default: manual Enter start/stop)"
     echo "  -o, --output-dir <dir> Output directory (default: ./samples)"
     echo "  -f, --file <file.wav>  Re-process an existing WAV file through the filter chain"
+    echo "  -s, --sink <node>      Playback audio sink for previewing"
     echo "  --no-mp3               Skip generating compressed MP3 copies"
     echo "  -h, --help             Show this help message"
     echo ""
     echo "Examples:"
-    echo "  $0 5                   # Record for 5 seconds"
+    echo "  $0 5                   # Record for 5 seconds with live VU meter"
     echo "  $0 -d 10               # Record for 10 seconds"
     echo "  $0                     # Press Enter to start, press Enter to stop"
 }
@@ -51,6 +53,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         -f|--file)
             INPUT_FILE="$2"
+            shift 2
+            ;;
+        -s|--sink)
+            TARGET_SINK="$2"
             shift 2
             ;;
         --no-mp3)
@@ -104,6 +110,11 @@ for node in "$HW_MIC" "$KRISP_NODE" "$GTCRN_NODE"; do
     fi
 done
 
+# Detect default playback sink
+if [ -z "$TARGET_SINK" ]; then
+    TARGET_SINK=$(pactl get-default-sink 2>/dev/null || true)
+fi
+
 mkdir -p "$OUTPUT_DIR"
 
 RAW_OUT="$OUTPUT_DIR/sample_raw.wav"
@@ -116,10 +127,11 @@ PID_RAW=""
 PID_AEC=""
 PID_KRISP=""
 PID_GTCRN=""
+PID_METER=""
 PID_PLAY=""
 
 cleanup() {
-    kill $PID_RAW $PID_AEC $PID_KRISP $PID_GTCRN $PID_PLAY 2>/dev/null || true
+    kill $PID_RAW $PID_AEC $PID_KRISP $PID_GTCRN $PID_METER $PID_PLAY 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
@@ -135,6 +147,7 @@ start_recording() {
 }
 
 stop_recording() {
+    kill $PID_METER 2>/dev/null || true
     echo -e "\n${YELLOW}==> Finishing recording and saving audio streams...${NC}"
     kill $PID_RAW $PID_AEC $PID_KRISP $PID_GTCRN 2>/dev/null || true
     wait $PID_RAW $PID_AEC $PID_KRISP $PID_GTCRN 2>/dev/null || true
@@ -168,9 +181,39 @@ elif [ -n "$DURATION" ]; then
         echo -n "$i... "
         sleep 1
     done
-    echo -e "${GREEN}RECORDING! (for ${DURATION}s)${NC}"
+    echo ""
     start_recording
-    sleep "$DURATION"
+
+    # Live VU meter in terminal
+    python3 -c '
+import sys, math, struct, time, subprocess
+
+target = sys.argv[1]
+duration = float(sys.argv[2])
+start_time = time.time()
+proc = subprocess.Popen(
+    ["pw-record", "--target", target, "--format", "s16", "--rate", "48000", "--channels", "1", "-"],
+    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+)
+
+while True:
+    data = proc.stdout.read(4800 * 2) # 0.1s
+    if not data: break
+    count = len(data) // 2
+    samples = struct.unpack(f"{count}h", data)
+    rms = math.sqrt(sum(s**2 for s in samples) / count) if count > 0 else 0
+    db = 20 * math.log10(rms / 32768) if rms > 0 else -100
+    bars = int(max(0, min(25, (db + 60) / 2.4)))
+    bar_str = "█" * bars + "░" * (25 - bars)
+    elapsed = time.time() - start_time
+    print(f"\r\033[1;32m● RECORDING\033[0m [{bar_str}] \033[1;36m{db:5.1f} dB\033[0m ({elapsed:4.1f}s / {duration:4.1f}s)", end="", flush=True)
+    if elapsed >= duration:
+        break
+
+proc.terminate()
+print()
+' "$HW_MIC" "$DURATION"
+
     stop_recording
 else
     echo -e "${YELLOW}Ready to record live from your microphone.${NC}"
@@ -178,10 +221,35 @@ else
     echo ""
     read -r -p "Press [ENTER] to START recording: " _
     start_recording
-    echo ""
-    echo -e "${GREEN}● RECORDING IN PROGRESS... Speak now!${NC}"
-    echo ""
-    read -r -p "Press [ENTER] to STOP recording: " _
+
+    # Run live VU meter in background while waiting for Enter to stop
+    python3 -c '
+import sys, math, struct, time, subprocess
+
+target = sys.argv[1]
+start_time = time.time()
+proc = subprocess.Popen(
+    ["pw-record", "--target", target, "--format", "s16", "--rate", "48000", "--channels", "1", "-"],
+    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+)
+
+while True:
+    data = proc.stdout.read(4800 * 2)
+    if not data: break
+    count = len(data) // 2
+    samples = struct.unpack(f"{count}h", data)
+    rms = math.sqrt(sum(s**2 for s in samples) / count) if count > 0 else 0
+    db = 20 * math.log10(rms / 32768) if rms > 0 else -100
+    bars = int(max(0, min(25, (db + 60) / 2.4)))
+    bar_str = "█" * bars + "░" * (25 - bars)
+    elapsed = time.time() - start_time
+    print(f"\r\033[1;32m● RECORDING\033[0m [{bar_str}] \033[1;36m{db:5.1f} dB\033[0m ({elapsed:4.1f}s) [Press Enter to STOP]", end="", flush=True)
+
+proc.terminate()
+' "$HW_MIC" &
+    PID_METER=$!
+
+    read -r _
     stop_recording
 fi
 
@@ -243,10 +311,12 @@ for wav in "$RAW_OUT" "$KRISP_OUT" "$GTCRN_OUT" "$AEC_OUT" "$COMBINED_OUT"; do
         basename="$(basename "$wav")"
         size="$(du -h "$wav" | awk '{print $1}')"
         dur=""
+        peak=""
         if command -v ffmpeg >/dev/null 2>&1; then
             dur="$(ffmpeg -i "$wav" 2>&1 | grep "Duration" | awk '{print $2}' | tr -d ',')"
+            peak="$(ffmpeg -i "$wav" -af "volumedetect" -vn -sn -dn -f null /dev/null 2>&1 | grep "max_volume" | awk '{print $5, $6}' || true)"
         fi
-        echo -e "  • ${CYAN}$basename${NC} ($size, ${dur:-N/A})"
+        echo -e "  • ${CYAN}$basename${NC} ($size, ${dur:-N/A}, Peak: ${peak:-N/A})"
         if [ -f "${wav%.wav}.mp3" ]; then
             mp3_size="$(du -h "${wav%.wav}.mp3" | awk '{print $1}')"
             echo -e "    └─ ${basename%.wav}.mp3 ($mp3_size)"
@@ -258,39 +328,81 @@ echo ""
 
 # Interactive player if run in terminal
 if [ -t 0 ] && command -v pw-play >/dev/null 2>&1; then
+    play_audio() {
+        local file="$1"
+        local label="$2"
+        echo -e "${GREEN}Playing $label through [${TARGET_SINK:-Default}]...${NC}"
+        if [ -n "$TARGET_SINK" ]; then
+            pw-play --target "$TARGET_SINK" "$file" || true
+        else
+            pw-play "$file" || true
+        fi
+    }
+
     while true; do
-        echo -e "${YELLOW}Listen to comparison (pw-play):${NC}"
-        echo "  [1] Raw Hardware Mic (Before)"
-        echo "  [2] Krisp AI Studio Mic (DeepFilterNet)"
-        echo "  [3] Warm Broadcast Mic (GTCRN)"
-        echo "  [4] AEC Cleaned Mic"
-        echo "  [5] Full Comparison Track (Raw -> Krisp -> GTCRN)"
+        sink_desc=""
+        if [ -n "$TARGET_SINK" ]; then
+            sink_desc="$(pactl list sinks 2>/dev/null | awk -v target="$TARGET_SINK" '/Name: /{name=$2} /Description: /{if(name==target){sub(/^[ \t]*Description: /,""); print; exit}}')"
+        fi
+        echo -e "${YELLOW}Audio Playback Menu:${NC}"
+        echo -e "  Playback Output: ${CYAN}${sink_desc:-$TARGET_SINK}${NC}"
+        echo "  [1] Play Raw Hardware Mic (Before)"
+        echo "  [2] Play Krisp AI Studio Mic (DeepFilterNet)"
+        echo "  [3] Play Warm Broadcast Mic (GTCRN)"
+        echo "  [4] Play AEC Cleaned Mic"
+        echo "  [5] Play Full Comparison Sequence (Raw -> Krisp -> GTCRN)"
+        echo "  [s] Switch Playback Output Device"
         echo "  [q] Quit"
         echo ""
-        read -r -p "Select [1-5, q]: " choice
+        read -r -p "Select option [1-5, s, q]: " choice
         case "$choice" in
             1)
-                echo "Playing Raw mic..."
-                pw-play "$RAW_OUT" || true
+                play_audio "$RAW_OUT" "Raw Hardware Mic"
                 ;;
             2)
-                echo "Playing Krisp AI..."
-                pw-play "$KRISP_OUT" || true
+                play_audio "$KRISP_OUT" "Krisp AI"
                 ;;
             3)
-                echo "Playing GTCRN..."
-                pw-play "$GTCRN_OUT" || true
+                play_audio "$GTCRN_OUT" "GTCRN AI"
                 ;;
             4)
-                echo "Playing AEC..."
-                pw-play "$AEC_OUT" || true
+                play_audio "$AEC_OUT" "AEC Cleaned Mic"
                 ;;
             5)
-                echo "Playing Full Comparison..."
                 if [ -f "$COMBINED_OUT" ]; then
-                    pw-play "$COMBINED_OUT" || true
+                    play_audio "$COMBINED_OUT" "Full Comparison Track"
                 else
                     echo "Comparison file not available."
+                fi
+                ;;
+            s|S)
+                echo ""
+                echo "Available Output Sinks:"
+                sinks=()
+                sdescs=()
+                while IFS=$'\t' read -r sname sdesc; do
+                    if [ -n "$sname" ]; then
+                        sinks+=("$sname")
+                        sdescs+=("${sdesc:-$sname}")
+                    fi
+                done < <(pactl list sinks 2>/dev/null | awk '
+/^[ \t]*Name: / { name = $2 }
+/^[ \t]*Description: / {
+    sub(/^[ \t]*Description: /, "")
+    desc = $0
+    printf "%s\t%s\n", name, desc
+}')
+                for i in "${!sinks[@]}"; do
+                    marker=""
+                    if [ "${sinks[$i]}" = "$TARGET_SINK" ]; then
+                        marker=" ${GREEN}(Active)${NC}"
+                    fi
+                    echo -e "  $((i+1))) ${sdescs[$i]}$marker"
+                done
+                read -r -p "Select output [1-${#sinks[@]}]: " s_choice
+                if [[ "$s_choice" =~ ^[0-9]+$ ]] && [ "$s_choice" -ge 1 ] && [ "$s_choice" -le "${#sinks[@]}" ]; then
+                    TARGET_SINK="${sinks[$((s_choice-1))]}"
+                    echo -e "Output changed to: ${GREEN}$TARGET_SINK${NC}"
                 fi
                 ;;
             q|Q|"")
