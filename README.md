@@ -72,9 +72,11 @@ switch-virtual-mic set-mic <node_name>
 
 ```text
 pipewire-virtual-mic/
-├── install.sh                  # Script ติดตั้งอัตโนมัติ (ติดตั้งแพ็กเกจ, LADSPA, Configs, Service)
-├── uninstall.sh                # Script ถอนการติดตั้ง
-├── switch-profile.sh           # CLI สลับโหนดไมโครโฟนเริ่มต้น
+├── assets/
+│   └── audio-pipeline-flow.jpg         # ผังการทำงานระบบเสียง (Doodle Flow)
+├── install.sh                          # Script ติดตั้งอัตโนมัติ (ติดตั้งแพ็กเกจ, LADSPA, Configs, Service)
+├── uninstall.sh                        # Script ถอนการติดตั้ง
+├── switch-profile.sh                   # CLI สลับโหมดไมโครโฟน
 ├── configs/
 │   ├── 40-echo-cancel.conf.template    # PipeWire WebRTC AEC Config
 │   ├── 50-gtcrn-mic.conf.template      # GTCRN + Broadcast DSP Config
@@ -82,13 +84,15 @@ pipewire-virtual-mic/
 ├── systemd/
 │   └── pipewire-virtual-mic.service.template  # Systemd User Unit File
 ├── scripts/
-│   └── download-plugins.sh     # Script ดาวน์โหลด LADSPA Plugins
+│   └── download-plugins.sh             # Script ดาวน์โหลด LADSPA Plugins
 └── README.md
 ```
 
 ---
 
 ## 📊 ผังการประมวลผลเสียง (Audio Processing Flow)
+
+![PipeWire Virtual Mic Audio Processing Flow](assets/audio-pipeline-flow.jpg)
 
 ```text
 [ Hardware Microphone (ALSA) ]
