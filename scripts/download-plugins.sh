@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LADSPA_DIR="${1:-$HOME/.ladspa}"
 mkdir -p "$LADSPA_DIR"
 
-RELEASE_URL="https://github.com/ThanabordeeN/pipewire-virtual-mic/releases/download/v1.0.0"
+RELEASE_URL="https://github.com/ThanabordeeN/pipewire-virtual-mic/releases/latest/download"
 
 echo "==> Checking and preparing LADSPA plugins in $LADSPA_DIR..."
 
