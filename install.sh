@@ -57,13 +57,43 @@ install_dependencies() {
     fi
 }
 
+# Parse command-line options
+NO_DEPS=false
+TARGET_MIC=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-deps)
+            NO_DEPS=true
+            shift
+            ;;
+        --mic|--source)
+            TARGET_MIC="$2"
+            shift 2
+            ;;
+        -h|--help)
+            echo "Usage: $0 [options]"
+            echo ""
+            echo "Options:"
+            echo "  --no-deps          Skip package manager dependency installation"
+            echo "  --mic <node_name>  Specify hardware microphone node for echo cancellation"
+            echo "  -h, --help         Show this help message"
+            exit 0
+            ;;
+        *)
+            echo -e "${YELLOW}Unknown option: $1 (ignoring)${NC}"
+            shift
+            ;;
+    esac
+done
+
 # Ask or proceed with dependency installation
-if [ "$1" != "--no-deps" ]; then
+if [ "$NO_DEPS" != "true" ]; then
     install_dependencies
 fi
 
 # 2. Setup LADSPA Plugins
-echo -e "${YELLOW}==> [2/5] Setting up LADSPA plugins directory in $LADSPA_TARGET_DIR...${NC}"
+echo -e "${YELLOW}==> [2/6] Setting up LADSPA plugins directory in $LADSPA_TARGET_DIR...${NC}"
 mkdir -p "$LADSPA_TARGET_DIR"
 
 # Copy from existing local repo plugins/ if present
@@ -77,7 +107,7 @@ if [ -f "$REPO_DIR/scripts/download-plugins.sh" ]; then
 fi
 
 # 3. Locate libonnxruntime.so
-echo -e "${YELLOW}==> [3/5] Locating ONNX Runtime dynamic library...${NC}"
+echo -e "${YELLOW}==> [3/6] Locating ONNX Runtime dynamic library...${NC}"
 ORT_PATH=""
 for path in \
     "/usr/lib64/libonnxruntime.so.1" \
@@ -100,12 +130,108 @@ else
     echo -e "    ✓ Found ONNX Runtime at: ${GREEN}$ORT_PATH${NC}"
 fi
 
-# 4. Generate PipeWire Filter-Chain Configs
-echo -e "${YELLOW}==> [4/5] Deploying PipeWire filter-chain configurations...${NC}"
+# 4. Hardware Microphone Detection & Selection for AEC
+echo -e "${YELLOW}==> [4/6] Detecting hardware microphone for Echo Cancellation...${NC}"
+if [ -z "$TARGET_MIC" ]; then
+    mic_names=()
+    mic_descs=()
+    while IFS=$'\t' read -r name desc; do
+        if [ -n "$name" ]; then
+            mic_names+=("$name")
+            mic_descs+=("${desc:-$name}")
+        fi
+    done < <(pactl list sources 2>/dev/null | awk '
+/^[ \t]*Name: / { name = $2 }
+/^[ \t]*Description: / {
+    sub(/^[ \t]*Description: /, "")
+    desc = $0
+    if (name !~ /\.monitor$/ && name !~ /^(effect_output|echo_cancel)/) {
+        printf "%s\t%s\n", name, desc
+    }
+}')
+
+    # Check for existing target in current 40-echo-cancel.conf
+    existing_target=""
+    if [ -f "$PW_CONFIG_DIR/40-echo-cancel.conf" ]; then
+        existing_target=$(grep -E 'target\.object\s*=' "$PW_CONFIG_DIR/40-echo-cancel.conf" | head -n 1 | sed -E 's/.*target\.object\s*=\s*"([^"]+)".*/\1/')
+    fi
+
+    default_idx=0
+    matched_existing=false
+    if [ -n "$existing_target" ]; then
+        for i in "${!mic_names[@]}"; do
+            if [ "${mic_names[$i]}" = "$existing_target" ]; then
+                default_idx=$i
+                matched_existing=true
+                break
+            fi
+        done
+    fi
+
+    if [ "$matched_existing" != "true" ]; then
+        curr_default=$(pactl get-default-source 2>/dev/null || true)
+        if [ -n "$curr_default" ] && ! echo "$curr_default" | grep -qE '^(effect_output|echo_cancel)' && ! echo "$curr_default" | grep -q '\.monitor$'; then
+            for i in "${!mic_names[@]}"; do
+                if [ "${mic_names[$i]}" = "$curr_default" ]; then
+                    default_idx=$i
+                    break
+                fi
+            done
+        fi
+    fi
+
+    if [ ${#mic_names[@]} -eq 0 ]; then
+        echo -e "${YELLOW}⚠️ No physical microphone detected automatically.${NC}"
+        TARGET_MIC=""
+    elif [ ${#mic_names[@]} -eq 1 ]; then
+        TARGET_MIC="${mic_names[0]}"
+        echo -e "    ✓ Auto-selected microphone: ${GREEN}${mic_descs[0]}${NC}"
+        echo -e "      Node: $TARGET_MIC"
+    else
+        echo -e "${BLUE}Detected hardware microphones:${NC}"
+        for i in "${!mic_names[@]}"; do
+            num=$((i+1))
+            marker=""
+            if [ $i -eq $default_idx ]; then
+                marker=" ${GREEN}(Default / Recommended)${NC}"
+            fi
+            echo -e "  $num) ${mic_descs[$i]}$marker"
+            echo "     Node: ${mic_names[$i]}"
+        done
+
+        if [ -t 0 ]; then
+            echo ""
+            read -r -p "Select microphone [1-${#mic_names[@]}] (Press Enter for default [$(($default_idx+1))]): " choice
+            if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#mic_names[@]}" ]; then
+                selected_idx=$((choice-1))
+            else
+                selected_idx=$default_idx
+            fi
+            TARGET_MIC="${mic_names[$selected_idx]}"
+        else
+            TARGET_MIC="${mic_names[$default_idx]}"
+        fi
+        echo -e "    ✓ Using microphone: ${GREEN}$TARGET_MIC${NC}"
+    fi
+else
+    echo -e "    ✓ Using specified microphone: ${GREEN}$TARGET_MIC${NC}"
+fi
+
+# 5. Generate PipeWire Filter-Chain Configs
+echo -e "${YELLOW}==> [5/6] Deploying PipeWire filter-chain configurations...${NC}"
 mkdir -p "$PW_CONFIG_DIR"
 
+# Backup existing 40-echo-cancel.conf if present
+if [ -f "$PW_CONFIG_DIR/40-echo-cancel.conf" ]; then
+    cp "$PW_CONFIG_DIR/40-echo-cancel.conf" "$PW_CONFIG_DIR/40-echo-cancel.conf.bak"
+fi
+
 # 40-echo-cancel.conf
-cp "$REPO_DIR/configs/40-echo-cancel.conf.template" "$PW_CONFIG_DIR/40-echo-cancel.conf"
+if [ -n "$TARGET_MIC" ]; then
+    sed "s|@TARGET_SOURCE@|$TARGET_MIC|g" "$REPO_DIR/configs/40-echo-cancel.conf.template" > "$PW_CONFIG_DIR/40-echo-cancel.conf"
+else
+    sed '/target\.object/d' "$REPO_DIR/configs/40-echo-cancel.conf.template" > "$PW_CONFIG_DIR/40-echo-cancel.conf"
+fi
 
 # 50-gtcrn-mic.conf
 sed "s|@LADSPA_DIR@|$LADSPA_TARGET_DIR|g" "$REPO_DIR/configs/50-gtcrn-mic.conf.template" > "$PW_CONFIG_DIR/50-gtcrn-mic.conf"
@@ -115,8 +241,8 @@ sed "s|@LADSPA_DIR@|$LADSPA_TARGET_DIR|g" "$REPO_DIR/configs/60-krisp-mic.conf.t
 
 echo "    ✓ Generated configs in: $PW_CONFIG_DIR"
 
-# 5. Install & Enable User Systemd Service
-echo -e "${YELLOW}==> [5/5] Configuring systemd user service...${NC}"
+# 6. Install & Enable User Systemd Service
+echo -e "${YELLOW}==> [6/6] Configuring systemd user service...${NC}"
 mkdir -p "$SYSTEMD_USER_DIR"
 
 sed -e "s|@ORT_DYLIB_PATH@|$ORT_PATH|g" \
@@ -151,8 +277,10 @@ echo -e "${GREEN}======================================================${NC}"
 echo -e "${GREEN}   Installation Completed Successfully!               ${NC}"
 echo -e "${GREEN}======================================================${NC}"
 echo "To switch microphone profiles:"
-echo "  switch-virtual-mic krisp    # Krisp AI Warm Studio Mic"
-echo "  switch-virtual-mic gtcrn    # Warm Broadcast Mic (GTCRN)"
-echo "  switch-virtual-mic aec      # AEC Cleaned Mic"
-echo "  switch-virtual-mic status   # Check Current Status"
+echo "  switch-virtual-mic krisp       # Krisp AI Warm Studio Mic"
+echo "  switch-virtual-mic gtcrn       # Warm Broadcast Mic (GTCRN)"
+echo "  switch-virtual-mic aec         # AEC Cleaned Mic"
+echo "  switch-virtual-mic list-mics   # List Hardware Microphones"
+echo "  switch-virtual-mic set-mic     # Change AEC Hardware Mic"
+echo "  switch-virtual-mic status      # Check Current Status"
 echo ""

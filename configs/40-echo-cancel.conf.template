@@ -6,6 +6,9 @@ context.modules = [
         flags = [ nofail ]
         args = {
             library.name = "aec/libspa-aec-webrtc"
+            # ใช้ monitor ของ sink จริงเป็น echo reference แทนการสร้าง sink ของตัวเอง
+            # ผลพลอยได้: "AEC Virtual Speaker" หายจากรายการ Playback Devices
+            monitor.mode = true
             aec.args = {
                 webrtc.extended_filter = true
                 webrtc.delay_agnostic = true
@@ -17,6 +20,19 @@ context.modules = [
             audio.channels = 1
             audio.position = [ MONO ]
 
+            # ปักหมุดขา capture ไว้ที่ไมค์จริงโดยตรง
+            #
+            # หากไม่ระบุ target ทำให้มันไปคว้า default source มาใช้ ซึ่งหาก default
+            # source คือ Krisp เอง -> เกิดวงจรย้อนกลับ เชนเลยกลายเป็นอนุกรม
+            #   Hardware Mic -> Krisp -> AEC -> GTCRN   (AI ตัดเสียงซ้อนกัน 2 ชั้น)
+            # พอปักหมุดแล้วจะกลับเป็นขนานตามเจตนาเดิม
+            #   Hardware Mic -> AEC -> { Krisp, GTCRN }
+            capture.props = {
+                node.name        = "echo_cancel_capture"
+                node.description = "AEC Capture"
+                target.object    = "@TARGET_SOURCE@"
+                node.passive     = true
+            }
             source.props = {
                 node.name        = "echo_cancel_source"
                 node.description = "AEC Cleaned Microphone (Echo-Free)"

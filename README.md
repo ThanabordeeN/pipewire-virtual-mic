@@ -6,7 +6,8 @@
 
 ## ✨ จุดเด่น (Features)
 
-* **ตัดเสียงสะท้อนจากลำโพง (WebRTC AEC):** ป้องกันไม่ให้เสียงลำโพงวนกลับเข้าไมค์เวลาคุยสายหรือประชุม
+* **ตัดเสียงสะท้อนจากลำโพง (WebRTC AEC):** ป้องกันไม่ให้เสียงลำโพงวนกลับเข้าไมค์เวลาคุยสายหรือประชุม โดยใช้ `monitor.mode` จับ Reference จากเสียงลำโพงที่เปิดอยู่จริง ไม่สร้าง Virtual Speaker มารกรายการ Playback Devices
+* **ปักหมุดฮาร์ดแวร์ไมโครโฟนอัตโนมัติ (Hardware Mic Pinning):** ระบบจะตรวจจับและปักหมุดไมค์ตัวจริงเข้าสู่ AEC โดยตรง ป้องกันปัญหาการจับ Default Source วนกลับจนเกิด Audio Loop ซ้อนกันหลายชั้น
 * **AI Noise Suppression:** เลือกใช้โมเดล DeepFilterNet (48kHz) หรือ GTCRN ONNX
 * **Warm & Velvet DSP Chain:**
   * Highpass Filter ตัดเสียงลมและความถี่ต่ำที่ไม่จำเป็น
@@ -29,6 +30,10 @@ chmod +x install.sh switch-profile.sh uninstall.sh
 ./install.sh
 ```
 
+> **ตัวเลือกเสริม (Installation Options):**
+> * `./install.sh --mic <node_name>` : ระบุไมโครโฟนฮาร์ดแวร์ที่ต้องการให้ AEC ดักจับโดยตรง
+> * `./install.sh --no-deps` : ข้ามขั้นตอนติดตั้งแพ็กเกจของระบบ
+
 ### วิธีที่ 2: รัน One-line Installer (กรณีมี GitHub Repo)
 
 ```bash
@@ -37,22 +42,28 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/ThanabordeeN/pipewire-vi
 
 ---
 
-## 🎛️ การสลับโปรไฟล์เสียง (Switch Profiles)
+## 🎛️ การสลับโปรไฟล์เสียงและจัดการไมค์ (Switch Profiles & Management)
 
-สามารถใช้ Script `switch-profile.sh` เพื่อสลับไมโครโฟนได้ทันที:
+สามารถใช้ Script `switch-profile.sh` (หรือคำสั่ง `switch-virtual-mic` หลังติดตั้ง) เพื่อสลับไมโครโฟนได้ทันที:
 
 ```bash
 # 1. ใช้ Krisp AI Warm Studio Mic (DeepFilterNet - ค่าเริ่มต้น)
-./switch-profile.sh krisp
+switch-virtual-mic krisp
 
 # 2. ใช้ Warm Broadcast Mic (GTCRN ONNX)
-./switch-profile.sh gtcrn
+switch-virtual-mic gtcrn
 
 # 3. ใช้ AEC Cleaned Mic (ตัดเสียงสะท้อนอย่างเดียว ไม่ผ่าน AI Noise Filter)
-./switch-profile.sh aec
+switch-virtual-mic aec
 
 # 4. ตรวจสอบสถานะและไมโครโฟนที่ใช้งานอยู่
-./switch-profile.sh status
+switch-virtual-mic status
+
+# 5. ดูรายชื่อไมโครโฟนฮาร์ดแวร์ทั้งหมดในเครื่อง
+switch-virtual-mic list-mics
+
+# 6. เปลี่ยนไมโครโฟนฮาร์ดแวร์ต้นทางของ AEC
+switch-virtual-mic set-mic <node_name>
 ```
 
 ---
